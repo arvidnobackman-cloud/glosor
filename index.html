@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1b2a6b">
+<title>Glosförhör</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #1b2a6b; color: white; font-family: sans-serif; font-size: 18px; text-align: center; }
+  h1 { margin: 10px 0; }
+  button { font: inherit; border: none; border-radius: 14px; padding: 12px 18px; cursor: pointer; }
+  input { font: inherit; padding: 12px; border-radius: 14px; border: none; width: 100%; }
+  .gul { background: #ffd23f; color: #1b2a6b; font-weight: bold; }
+  .grå { background: #34449a; color: white; }
+  .stor { display: block; width: 100%; font-size: 22px; padding: 16px; margin-top: 14px; }
+  .rad { display: flex; gap: 8px; margin: 10px 0; }
+  .rad input { flex: 1; }
+  .dold { display: none !important; }
+  #lista { list-style: none; padding: 0; text-align: left; }
+  #lista li { background: #2a3a8a; border-radius: 14px; padding: 10px 12px; margin: 6px 0; display: flex; align-items: center; gap: 8px; }
+  #lista li span { flex: 1; }
+  #lista li b { color: #ffd23f; }
+  #lista li button { padding: 6px 10px; background: #34449a; color: white; }
+  .antal { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 22px; margin: 10px 0; }
+  .antal button { width: 54px; height: 54px; font-size: 28px; padding: 0; }
+  .flagga { font-size: 15px; color: #c8d0ff; }
+  #ord { font-size: 46px; font-weight: bold; margin: 20px 0 6px; word-wrap: break-word; }
+  #fråga-text { color: #c8d0ff; margin-bottom: 16px; }
+  #resultat { min-height: 30px; font-size: 22px; font-weight: bold; margin: 14px 0; }
+  .rätt { color: #3ddc84; } .fel { color: #ff7a8a; }
+  #mätare { height: 12px; background: #2a3a8a; border-radius: 6px; overflow: hidden; margin: 10px 0; }
+  #mätare div { height: 100%; background: #ffd23f; transition: width .3s; }
+  .info { color: #c8d0ff; font-size: 15px; }
+</style>
+</head>
+<body>
+
+<!-- ===== Glosorna ===== -->
+<section id="sida-glosor">
+  <h1>📝 Glosförhör</h1>
+  <p class="info">Skriv ett ord på svenska, så översätter datorn det till engelska.</p>
+  <div class="rad">
+    <input id="nytt-ord" placeholder="t.ex. hund" autocomplete="off">
+    <button class="gul" id="lägg-till">Lägg till</button>
+  </div>
+  <div id="meddelande" class="info"></div>
+  <ul id="lista"></ul>
+  <div id="starta-del" class="dold">
+    <p>Hur många glosor ska du förhöras på?</p>
+    <div class="antal">
+      <button class="grå" id="färre">−</button>
+      <span><b id="antal">5</b> av <span id="totalt">5</span></span>
+      <button class="grå" id="fler">+</button>
+    </div>
+    <button class="gul stor" id="starta">Starta förhöret! 🚀</button>
+  </div>
+  <button class="grå stor dold" id="rensa">🗑 Ta bort alla glosor</button>
+</section>
+
+<!-- ===== Förhöret ===== -->
+<section id="sida-förhör" class="dold">
+  <div id="mätare"><div></div></div>
+  <div class="info" id="hur-långt"></div>
+  <div class="flagga" id="flagga"></div>
+  <div id="ord"></div>
+  <div id="fråga-text"></div>
+  <div class="rad">
+    <input id="svar" autocomplete="off" autocapitalize="off">
+    <button class="gul" id="svara">Svara</button>
+  </div>
+  <div id="resultat"></div>
+  <button class="gul stor dold" id="nästa">Nästa ➡️</button>
+  <button class="grå stor" id="avbryt">Avbryt</button>
+</section>
+
+<!-- ===== Klart ===== -->
+<section id="sida-klar" class="dold">
+  <h1 id="klar-rubrik"></h1>
+  <p id="klar-text"></p>
+  <div id="klar-fel"></div>
+  <button class="gul stor" id="igen">Kör igen 🔁</button>
+  <button class="grå stor" id="tillbaka">Ändra glosorna</button>
+</section>
+
+<script>
+// ---------- Sparat ----------
+// glosor ser ut så här: [{ sv: "hund", en: "dog" }, ...]
+let glosor = JSON.parse(localStorage.getItem("glosor") || "[]");
+let antal = 10;
+function spara() { localStorage.setItem("glosor", JSON.stringify(glosor)); }
+const $ = id => document.getElementById(id);
+
+function visaSida(namn) {
+  for (const s of ["glosor", "förhör", "klar"]) $("sida-" + s).classList.toggle("dold", s !== namn);
+}
+
+// ---------- Översätt ----------
+async function översätt(ord) {
+  const adress = "https://api.mymemory.translated.net/get?langpair=sv|en&q=" + encodeURIComponent(ord);
+  const svar = await fetch(adress);
+  const data = await svar.json();
+  let text = data.responseData.translatedText || "";
+  return text.toLowerCase().replace(/[.!?]+$/, "").trim();
+}
+
+async function läggTill() {
+  const ord = $("nytt-ord").value.trim().toLowerCase();
+  if (!ord) return;
+  $("nytt-ord").value = "";
+  $("meddelande").textContent = "Översätter " + ord + "… 🌍";
+  let en = "";
+  try { en = await översätt(ord); } catch (e) {}
+  if (!en || en === ord.toLowerCase()) {
+    en = prompt("Datorn hittade ingen översättning. Vad heter \"" + ord + "\" på engelska?") || "";
+    en = en.trim().toLowerCase();
+    if (!en) { $("meddelande").textContent = ""; return; }
+  }
+  glosor.push({ sv: ord, en: en });
+  spara();
+  $("meddelande").textContent = "";
+  antal = glosor.length;
+  visaLista();
+  $("nytt-ord").focus();
+}
+$("lägg-till").onclick = läggTill;
+$("nytt-ord").onkeydown = e => { if (e.key === "Enter") läggTill(); };
+
+function visaLista() {
+  $("lista").innerHTML = "";
+  glosor.forEach((g, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = "<span></span><button title='Ändra'>✏️</button><button title='Ta bort'>🗑</button>";
+    li.querySelector("span").innerHTML = "<b></b> = ";
+    li.querySelector("b").textContent = g.sv;
+    li.querySelector("span").append(g.en);
+    const [ändra, ta] = li.querySelectorAll("button");
+    ändra.onclick = () => {
+      const ny = prompt("Vad heter \"" + g.sv + "\" på engelska?", g.en);
+      if (ny && ny.trim()) { g.en = ny.trim().toLowerCase(); spara(); visaLista(); }
+    };
+    ta.onclick = () => { glosor.splice(i, 1); spara(); visaLista(); };
+    $("lista").appendChild(li);
+  });
+  antal = Math.max(1, Math.min(antal, glosor.length));
+  $("antal").textContent = antal;
+  $("totalt").textContent = glosor.length;
+  $("starta-del").classList.toggle("dold", glosor.length === 0);
+  $("rensa").classList.toggle("dold", glosor.length === 0);
+}
+$("färre").onclick = () => { antal = Math.max(1, antal - 1); $("antal").textContent = antal; };
+$("fler").onclick = () => { antal = Math.min(glosor.length, antal + 1); $("antal").textContent = antal; };
+$("rensa").onclick = () => {
+  if (confirm("Vill du ta bort alla glosor?")) { glosor = []; spara(); visaLista(); }
+};
+
+// ---------- Förhöret ----------
+let kö = [];         // frågorna som är kvar
+let felOrd = [];     // glosor man svarat fel på
+let antalFrågor = 0;
+let klara = 0;
+let nu = null;       // frågan just nu: { g: glosan, tillEngelska: true/false }
+
+function blanda(lista) {
+  for (let i = lista.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [lista[i], lista[j]] = [lista[j], lista[i]];
+  }
+  return lista;
+}
+
+function startaFörhör() {
+  const valda = blanda([...glosor]).slice(0, antal);
+  // Lite blandat: ibland svarar man på engelska, ibland på svenska
+  kö = valda.map(g => ({ g: g, tillEngelska: Math.random() < 0.5 }));
+  felOrd = [];
+  antalFrågor = kö.length;
+  klara = 0;
+  visaSida("förhör");
+  nästaFråga();
+}
+$("starta").onclick = startaFörhör;
+$("igen").onclick = startaFörhör;
+$("tillbaka").onclick = () => { visaSida("glosor"); visaLista(); };
+$("avbryt").onclick = () => { visaSida("glosor"); visaLista(); };
+
+function nästaFråga() {
+  if (kö.length === 0) { visaKlart(); return; }
+  nu = kö.shift();
+  $("flagga").textContent = nu.tillEngelska ? "🇸🇪 Svenska" : "🇬🇧 Engelska";
+  $("ord").textContent = nu.tillEngelska ? nu.g.sv : nu.g.en;
+  $("fråga-text").textContent = nu.tillEngelska ? "Skriv på engelska 🇬🇧" : "Skriv på svenska 🇸🇪";
+  $("svar").placeholder = nu.tillEngelska ? "på engelska" : "på svenska";
+  $("svar").value = "";
+  $("svar").disabled = false;
+  $("resultat").textContent = "";
+  $("resultat").className = "";
+  $("svara").classList.remove("dold");
+  $("nästa").classList.add("dold");
+  $("mätare").firstElementChild.style.width = (klara / antalFrågor * 100) + "%";
+  $("hur-långt").textContent = "Glosa " + (klara + 1) + " av " + antalFrågor + (felOrd.length ? " · ska öva mer på " + felOrd.length : "");
+  $("svar").focus();
+}
+
+// Tar bort sånt som inte spelar roll: stora bokstäver, "en/ett", "a/an/the", "to"
+function tvätta(text) {
+  return text.toLowerCase().trim().replace(/[.!?]/g, "")
+    .replace(/^(en|ett|a|an|the|to|att) /, "").replace(/\s+/g, " ");
+}
+function ärRätt(svar, facit) {
+  // Om facit har flera ord med / eller , räcker ett av dem
+  return facit.split(/[\/,;]/).some(f => tvätta(f) === tvätta(svar));
+}
+
+function svara() {
+  if ($("svar").disabled) { nästaFråga(); return; }
+  const svar = $("svar").value;
+  if (!svar.trim()) return;
+  const facit = nu.tillEngelska ? nu.g.en : nu.g.sv;
+  $("svar").disabled = true;
+  if (ärRätt(svar, facit)) {
+    klara++;
+    $("resultat").textContent = "Rätt! ✅";
+    $("resultat").className = "rätt";
+    setTimeout(() => { if ($("svar").disabled && $("resultat").className === "rätt") nästaFråga(); }, 800);
+  } else {
+    if (!felOrd.includes(nu.g)) felOrd.push(nu.g);
+    // Glosan kommer tillbaka senare, tills man kan den
+    kö.push({ g: nu.g, tillEngelska: nu.tillEngelska });
+    $("resultat").textContent = "Fel ❌ Det heter: " + facit;
+    $("resultat").className = "fel";
+    $("svara").classList.add("dold");
+    $("nästa").classList.remove("dold");
+    $("nästa").focus();
+  }
+}
+$("svara").onclick = svara;
+$("svar").onkeydown = e => { if (e.key === "Enter") svara(); };
+$("nästa").onclick = nästaFråga;
+
+function visaKlart() {
+  const förstaGången = antalFrågor - felOrd.length;
+  $("klar-rubrik").textContent = felOrd.length === 0 ? "Alla rätt! 🏆" : "Klart! 🎉";
+  $("klar-text").textContent = "Du kunde " + förstaGången + " av " + antalFrågor + " glosor direkt.";
+  $("klar-fel").textContent = felOrd.length
+    ? "Öva lite extra på: " + felOrd.map(g => g.sv + " = " + g.en).join(", ")
+    : "Du är grym! 💪";
+  visaSida("klar");
+}
+
+visaLista();
+</script>
+</body>
+</html>

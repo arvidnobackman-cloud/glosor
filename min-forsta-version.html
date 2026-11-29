@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body {
+    text-align: center;
+    background: navy;
+    color: white;
+    font-family: sans-serif;
+  }
+  #ord {
+    font-size: 50px;
+    margin: 30px;
+  }
+  input, button {
+    font-size: 28px;
+    padding: 10px;
+    border-radius: 12px;
+  }
+</style>
+<body>
+  <h1>📝 Glosförhör</h1>
+  <div id="ord">dog</div>
+  <input id="svar" placeholder="Skriv på svenska">
+  <button onclick="kolla()">Svara</button>
+  <p id="resultat"></p>
+  <script>
+    let glosor = [
+      { en: "dog", sv: "hund" },
+      { en: "cat", sv: "katt" },
+      { en: "house", sv: "hus" },
+      { en: "car", sv: "bil" },
+      { en: "apple", sv: "äpple" },
+    ];
+    let nr = 0;
+    let poäng = 0;
+
+    function kolla() {
+      let svar = document.getElementById("svar").value.trim().toLowerCase();
+      let glosa = glosor[nr];
+
+      if (svar == glosa.sv) {
+        poäng = poäng + 1;
+        document.getElementById("resultat").textContent = "Rätt! ✅";
+      } else {
+        document.getElementById("resultat").textContent = "Fel ❌ " + glosa.en + " = " + glosa.sv;
+      }
+
+      nr = nr + 1;
+      document.getElementById("svar").value = "";
+
+      if (nr < glosor.length) {
+        document.getElementById("ord").textContent = glosor[nr].en;
+      } else {
+        document.getElementById("ord").textContent = "Klart! 🎉 " + poäng + " av " + glosor.length;
+      }
+    }
+  </script>
+    
+</body>
+</html>
